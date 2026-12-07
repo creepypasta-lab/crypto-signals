@@ -24,6 +24,39 @@ function history(p) {
   return { raw, last: last.slice(-10) };
 }
 
+// Разбор в формате: вердикт, уверенность, за, против, резюме.
+// Уверенность — не догадка, а доля угаданных таких же сигналов на истории этой монеты.
+function verdict({ p, s, st, lv, h1, h4, buyers, price }) {
+  const n = p.k.length - 1, now = Date.now();
+  // без сигнала разбираем сторону, куда смотрит локальный тренд
+  const side = s.dir || (p.fast[n] > p.slow[n] ? 1 : -1), name = side > 0 ? 'роста' : 'падения';
+  const [w, t] = s.dir ? st.raw[side] : [0, 0], conf = t >= 30 ? Math.round(100 * w / t) : null;
+  const need = Math.max(60, BREAKEVEN);
+  const ok = s.dir && conf !== null && conf >= need;
+  const pros = [], cons = [];
+  const put = (good, yes, no) => good ? pros.push(yes) : cons.push(no);
+  if (s.dir) pros.push(`перегиб цены и RSI ${p.rsi[n].toFixed(0)}: возможен откат`);
+  else cons.push('сигнала на перегиб цены сейчас нет');
+  for (const [label, h] of [['1ч', h1], ['4ч', h4]]) {
+    const tr = trendAt(h, now);
+    if (tr) put(tr === side, `тренд ${label} в сторону ${name}`, `тренд ${label} против ${name}`);
+  }
+  const level = side > 0 ? lv.support : lv.resist, wall = side > 0 ? lv.resist : lv.support;
+  if (level && Math.abs(price / level - 1) < .002) pros.push(`цена у уровня ${side > 0 ? 'поддержки' : 'сопротивления'} ${fmt(level)}`);
+  if (wall && Math.abs(price / wall - 1) < .002) cons.push(`рядом мешающий уровень ${fmt(wall)}`);
+  if (buyers != null && Math.abs(buyers - 50) > 5) put((buyers > 50 ? 1 : -1) === side, `стакан за (покупок ${buyers.toFixed(0)}%)`, `стакан против (покупок ${buyers.toFixed(0)}%)`);
+  const avg = p.k.slice(-21, -1).reduce((a, x) => a + x.v, 0) / 20;
+  if (p.k[n].v < avg * .7) cons.push('слабый объём');
+  if (!cons.length) cons.push('на коротком сроке много случайного шума');
+  const summary = ok ? `Ожидается откат в сторону ${name}, такие случаи раньше срабатывали чаще порога.`
+    : !s.dir ? 'Входить не на что: ждём резкого отклонения цены.'
+    : conf === null ? `Сигнал есть, но похожих случаев всего ${t}, судить рано.`
+    : `Сигнал есть, но уверенность ${conf}% ниже порога ${need.toFixed(0)}%.`;
+  const list = a => a.slice(0, 3).map(x => `<li>${x}</li>`).join('') || '<li>нет</li>';
+  return `<div class="rec ${ok ? (side > 0 ? 'u' : 'd') : ''}"><b>${ok ? (side > 0 ? 'ВВЕРХ ▲' : 'ВНИЗ ▼') : 'ПРОПУСК'}</b><span>Уверенность: ${conf === null ? 'нет оценки' : conf + '%'}</span></div>
+  <h3>Факторы в пользу ${name}</h3><ul>${list(pros)}</ul><h3>Факторы риска (против)</h3><ul>${list(cons)}</ul><p>${summary}</p>`;
+}
+
 // ближайшие уровни: локальные минимумы и максимумы за последние 200 свечей
 function levels(k, price) {
   const a = k.slice(-200), lows = [], highs = [];
@@ -82,13 +115,7 @@ async function sheet(coin) {
 
   const p = prepare(k), n = k.length - 1, mins = parseInt(interval), now = Date.now();
   const s = signalAt(p, n), st = history(p), lv = levels(k, d.price);
-  const side = s.dir, word = side > 0 ? 'ВВЕРХ ▲' : 'ВНИЗ ▼';
-  const [w, t] = side ? st.raw[side] : [0, 0], rate = t ? 100 * w / t : 0;
-  const ok = side && t >= 30 && rate > BREAKEVEN;
-  const reason = ok ? `Сигнал на ${mins} минут. На истории такие срабатывали в ${rate.toFixed(0)}% из ${t}.`
-    : !side ? 'Сейчас нет перегиба цены. Ждём.'
-    : t < 30 ? `Сигнал ${word}, но похожих случаев на истории всего ${t} — мало для вывода.`
-    : `Сигнал ${word}, но на истории сработал в ${rate.toFixed(0)}% из ${t} (нужно ${BREAKEVEN.toFixed(1)}%).`;
+  const v = verdict({ p, s, st, lv, h1, h4, buyers, price: d.price });
 
   const cell = (name, val) => `<div><small>${name}</small>${val}</div>`;
   const arrow = x => x > 0 ? '<b class="g">▲</b>' : x < 0 ? '<b class="r">▼</b>' : '<b>—</b>';
@@ -96,7 +123,7 @@ async function sheet(coin) {
   const pct = ([a, b]) => b ? `${(100 * a / b).toFixed(0)}% из ${b}` : '—';
   const avg = k.slice(-21, -1).reduce((a, x) => a + x.v, 0) / 20, move = btcMove(btc, now);
 
-  $('sInfo').innerHTML = `<div class="rec ${ok ? (side > 0 ? 'u' : 'd') : ''}"><b>${ok ? word : 'НЕ СТАВИТЬ'}</b><span>${reason}</span></div>
+  $('sInfo').innerHTML = `${v}
   <p><small>${check}</small></p>
   <h3>Тренд по таймфреймам</h3><div class="grid four">${[['5м', m5], ['15м', m15], ['1ч', h1], ['4ч', h4]].map(([name, h]) => cell(name, arrow(trendAt(h, now)))).join('')}</div>
   <h3>Рынок сейчас</h3><div class="grid">${cell(`за ${mins} мин`, change(mins))}${cell('за 1 час', change(60))}${cell('за 24 часа', change(1440))}
