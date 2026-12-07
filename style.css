@@ -45,3 +45,11 @@ canvas{display:block;width:100%;height:210px;margin:14px 0}
 .grid small{display:block;font-size:11px}.grid b{font-size:16px}
 b.g{color:var(--up)}b.r{color:var(--down)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:4px}.dot.g{background:var(--up)}.dot.r{background:var(--down)}
+.pick{display:flex;gap:8px}
+select,.pick label,.edit input{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:10px;font-size:14px;outline:0}
+select{flex:1;min-width:0}option{background:#1c1b1a}
+.pick label{display:flex;align-items:center;gap:4px;color:var(--mute);white-space:nowrap}
+.pick input{width:56px;background:none;border:0;color:var(--text);font-size:14px;outline:0}
+.edit{cursor:default;gap:8px}.edit .pn{flex:1;min-width:0}.edit .pp{width:72px}
+#add{width:100%;justify-content:center;color:var(--text)}
+.dock button{font-size:12px}

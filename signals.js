@@ -1,6 +1,6 @@
 // Свечи: {t, o, h, l, c, v}. Все расчёты — только по закрытым свечам.
-const PAYOUT = 0.8;                     // выплата 80%
-const BREAKEVEN = 100 / (1 + PAYOUT);   // 55.6% — точка безубытка
+let PAYOUT = 0.8, BREAKEVEN = 100 / 1.8; // меняются при выборе площадки
+function setPayout(percent) { PAYOUT = percent / 100; BREAKEVEN = 100 / (1 + PAYOUT); }
 
 function ema(a, n) { const k = 2 / (n + 1); let p = a[0]; return a.map(x => p = x * k + p * (1 - k)); }
 
