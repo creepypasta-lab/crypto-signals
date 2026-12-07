@@ -36,3 +36,12 @@ canvas{display:block;width:100%;height:210px;margin:14px 0}
 .bet{display:flex;gap:8px;position:sticky;bottom:-20px;margin:14px -20px -20px;padding:12px 20px 20px;background:rgba(28,27,26,.95)}
 .bet button{flex:1;padding:15px;font-size:14px;color:#08120c}
 .bet .up{background:var(--up)}.bet .down{background:var(--down)}
+.rec{border-radius:20px;padding:16px;text-align:center;background:var(--glass);border:1px solid var(--line);margin-bottom:10px}
+.rec b{display:block;font-size:28px}.rec span{color:var(--mute)}
+.rec.u{background:rgba(61,220,132,.16)}.rec.u b{color:var(--up)}
+.rec.d{background:rgba(255,90,95,.16)}.rec.d b{color:var(--down)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.grid div{background:var(--glass);border-radius:14px;padding:8px;text-align:center;line-height:1.5}
+.grid small{display:block;font-size:11px}.grid b{font-size:16px}
+b.g{color:var(--up)}b.r{color:var(--down)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:4px}.dot.g{background:var(--up)}.dot.r{background:var(--down)}

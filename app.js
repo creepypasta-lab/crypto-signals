@@ -32,6 +32,7 @@ async function refresh() {
     }));
     render();
   }
+  if (!$('sheet').hidden) sheet(open);
   busy = false;
   if (interval !== tf) return refresh();
   $('status').textContent = ok ? `обновлено ${new Date().toLocaleTimeString('ru')} · ${ok} монет` : 'нет связи с Binance';
@@ -52,12 +53,42 @@ function render() {
     .join('') || '<p class="warn">Пока пусто</p>';
 }
 
+function stats(p) {
+  const r = { 1: [0, 0], '-1': [0, 0] }, last = [];
+  for (let i = 50; i < p.k.length - 1; i++) {
+    const { dir } = signalAt(p, i);
+    if (!dir) continue;
+    const win = (p.c[i + 1] - p.c[i]) * dir > 0;
+    r[dir][0] += win; r[dir][1]++; last.push(win);
+  }
+  return { r, last: last.slice(-10) };
+}
+
 function sheet(coin) {
   const d = data[coin]; if (!d) return;
   open = coin; $('sheet').hidden = false; $('sName').textContent = `${coin} · $${fmt(d.price)}`;
-  const good = d.bt.total >= 100 && d.bt.rate > BREAKEVEN;
-  $('sInfo').innerHTML = `<p>${tag(d.s.dir)}</p><p>${d.s.why.join('<br>')}</p><p><b>История:</b> ${d.bt.rate.toFixed(1)}% из ${d.bt.total} сигналов. Для нуля нужно ${BREAKEVEN.toFixed(1)}%.<br>${good ? 'На этом отрезке было выше нуля, но это не гарантия.' : '⚠️ По этой истории реальные ставки были бы рискованны или убыточны.'}</p>`;
-  draw(d.p.k.slice(-50));
+  const { p, s } = d, n = p.k.length - 1, mins = parseInt(tf), st = stats(p);
+  const side = s.dir || Math.sign(s.score);
+  const [w, t] = side ? st.r[side] : [0, 0], rate = t ? 100 * w / t : 0;
+  const ok = s.dir && t >= 30 && rate > BREAKEVEN;
+  const word = side > 0 ? 'ВВЕРХ ▲' : 'ВНИЗ ▼';
+  const title = ok ? word : 'НЕ СТАВИТЬ';
+  const reason = ok ? `Сигнал на ${mins} минут. На истории такие срабатывали в ${rate.toFixed(0)}% случаев.`
+    : !side ? 'Индикаторы спорят друг с другом.'
+    : !s.dir ? `Есть слабый уклон ${word}, но этого мало.`
+    : `Индикаторы показывают ${word}, но на истории это сработало только в ${rate.toFixed(0)}% из ${t} случаев (нужно ${BREAKEVEN.toFixed(1)}%${t < 30 ? ' и хотя бы 30 примеров' : ''}).`;
+  const change = m => { const x = (d.price / p.c[Math.max(0, n - m / mins)] - 1) * 100; return `<b class="${x >= 0 ? 'g' : 'r'}">${x >= 0 ? '+' : ''}${x.toFixed(2)}%</b>`; };
+  const avg = p.k.slice(-21, -1).reduce((a, x) => a + x.v, 0) / 20;
+  const cell = (name, val) => `<div><small>${name}</small>${val}</div>`;
+  const pct = ([a, b]) => `<b>${b ? (100 * a / b).toFixed(0) + '%' : '—'}</b><small>из ${b}</small>`;
+  $('sInfo').innerHTML = `<div class="rec ${ok ? (side > 0 ? 'u' : 'd') : ''}"><b>${title}</b><span>${reason}</span></div>
+  <div class="grid">${cell(`за ${mins} мин`, change(mins))}${cell('за 1 час', change(60))}${cell('за 24 часа', change(1440))}
+  ${cell('RSI', `<b>${p.rsi[n].toFixed(0)}</b>`)}${cell('объём к среднему', `<b>${avg ? (p.k[n].v / avg).toFixed(1) : '—'}×</b>`)}${cell('тренд', `<b>${p.fast[n] > p.slow[n] ? 'вверх' : 'вниз'}</b>`)}
+  ${cell('сигналы вверх', pct(st.r[1]))}${cell('сигналы вниз', pct(st.r[-1]))}${cell('всего', `<b>${d.bt.rate.toFixed(0)}%</b><small>из ${d.bt.total}</small>`)}</div>
+  <p>Последние сигналы: ${st.last.map(x => `<i class="dot ${x ? 'g' : 'r'}"></i>`).join('') || 'нет'}</p>
+  <p>${s.why.join('<br>')}</p>
+  <p><small>Это расчёт по прошлым свечам, а не гарантия.</small></p>`;
+  draw(p.k.slice(-50));
 }
 
 function draw(k) {
