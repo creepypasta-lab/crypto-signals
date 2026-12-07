@@ -73,10 +73,10 @@ async function sheet(coin) {
   document.querySelector('.bet .up').textContent = `▲ Демо вверх $${cfg.stake}`;
   document.querySelector('.bet .down').textContent = `▼ Демо вниз $${cfg.stake}`;
   if (shown !== key) { shown = key; $('sInfo').innerHTML = '<p>Анализирую…</p>'; draw(d.p.k.slice(-60)); }
-  let k, btc, h1, h4, m5, m15, buyers;
+  let k, btc, h1, h4, m5, m15, buyers, check;
   try {
-    [k, btc, h1, h4, m5, m15, buyers] = await Promise.all([long(coin, interval), long('BTC', interval),
-      higher(coin, '1h'), higher(coin, '4h'), higher(coin, '5m'), higher(coin, '15m'), book(coin).catch(() => null)]);
+    [k, btc, h1, h4, m5, m15, buyers, check] = await Promise.all([long(coin, interval), long('BTC', interval),
+      higher(coin, '1h'), higher(coin, '4h'), higher(coin, '5m'), higher(coin, '15m'), book(coin).catch(() => null), crossCheck(coin, d.price)]);
   } catch { if (open === coin && tf === interval) { shown = ''; $('sInfo').innerHTML = '<p>Не получилось загрузить данные. Открой монету ещё раз.</p>'; } return; }
   if (open !== coin || tf !== interval) return;
 
@@ -97,6 +97,7 @@ async function sheet(coin) {
   const avg = k.slice(-21, -1).reduce((a, x) => a + x.v, 0) / 20, move = btcMove(btc, now);
 
   $('sInfo').innerHTML = `<div class="rec ${ok ? (side > 0 ? 'u' : 'd') : ''}"><b>${ok ? word : 'НЕ СТАВИТЬ'}</b><span>${reason}</span></div>
+  <p><small>${check}</small></p>
   <h3>Тренд по таймфреймам</h3><div class="grid four">${[['5м', m5], ['15м', m15], ['1ч', h1], ['4ч', h4]].map(([name, h]) => cell(name, arrow(trendAt(h, now)))).join('')}</div>
   <h3>Рынок сейчас</h3><div class="grid">${cell(`за ${mins} мин`, change(mins))}${cell('за 1 час', change(60))}${cell('за 24 часа', change(1440))}
   ${cell('RSI', `<b>${p.rsi[n].toFixed(0)}</b>`)}${cell('объём к среднему', `<b>${avg ? (k[n].v / avg).toFixed(1) : '—'}×</b>`)}${cell('биткоин, 3 свечи', `<b class="${move >= 0 ? 'g' : 'r'}">${move.toFixed(2)}%</b>`)}
@@ -105,6 +106,7 @@ async function sheet(coin) {
   <tr><td>вверх</td><td>${pct(st.raw[1])}</td></tr><tr><td>вниз</td><td>${pct(st.raw[-1])}</td></tr></table>
   <p>Последние сигналы: ${st.last.map(x => `<i class="dot ${x ? 'g' : 'r'}"></i>`).join('') || 'нет'}</p>
   <p>${s.why.join('<br>')}</p>
+  ${extraHTML(p)}
   <p><small>Стакан меняется каждую секунду и на истории не проверен. Всё это расчёт по прошлому, а не гарантия.</small></p>`;
   draw(k.slice(-60), lv);
 }
