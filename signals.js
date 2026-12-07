@@ -21,21 +21,19 @@ function prepare(k) {
   const sig = ema(macd, 9);
   return { k, c, fast, slow, hist: macd.map((x, i) => x - sig[i]), rsi: rsi(c) };
 }
-// dir: 1 вверх, -1 вниз, 0 не лезть
+// «Разворот после перегиба»: цена ушла дальше 2 отклонений от средней за 20 свечей
+// и RSI на краю — ждём откат. dir: 1 вверх, -1 вниз, 0 ждать.
 function signalAt(p, i) {
-  const { k, fast, slow, hist, rsi: r } = p, x = k[i], prev = k[i - 1];
-  let score = 0; const why = [];
-  const add = (s, t) => { score += s; why.push((s > 0 ? '▲ ' : '▼ ') + t); };
-  add(fast[i] > slow[i] ? 1 : -1, fast[i] > slow[i] ? 'тренд вверх (EMA 9 выше 21)' : 'тренд вниз (EMA 9 ниже 21)');
-  add(hist[i] > hist[i - 1] ? 1 : -1, hist[i] > hist[i - 1] ? 'импульс растёт (MACD)' : 'импульс падает (MACD)');
-  if (r[i] < 30) add(2, 'перепродано, RSI ' + r[i].toFixed(0));
-  if (r[i] > 70) add(-2, 'перекуплено, RSI ' + r[i].toFixed(0));
-  if (x.c > x.o && prev.c < prev.o && x.c > prev.o && x.o <= prev.c) add(2, 'бычье поглощение');
-  if (x.c < x.o && prev.c > prev.o && x.c < prev.o && x.o >= prev.c) add(-2, 'медвежье поглощение');
-  const body = Math.abs(x.c - x.o), low = Math.min(x.o, x.c) - x.l, high = x.h - Math.max(x.o, x.c);
-  if (body && low > 2 * body && high < body) add(1, 'молот');
-  if (body && high > 2 * body && low < body) add(-1, 'падающая звезда');
-  return { dir: score >= 3 ? 1 : score <= -3 ? -1 : 0, score, why };
+  const c = p.c, r = p.rsi[i];
+  if (i < 20) return { dir: 0, score: 0, why: [] };
+  let m = 0, v = 0;
+  for (let j = i - 19; j <= i; j++) m += c[j];
+  m /= 20;
+  for (let j = i - 19; j <= i; j++) v += (c[j] - m) ** 2;
+  const sd = Math.sqrt(v / 20), z = sd ? (c[i] - m) / sd : 0;
+  const dir = z < -2 && r < 30 ? 1 : z > 2 && r > 70 ? -1 : 0;
+  const why = [`отклонение от средней: ${z.toFixed(1)} (сигнал за пределами ±2)`, `RSI ${r.toFixed(0)} (сигнал ниже 30 или выше 70)`];
+  return { dir, score: dir * 3, why };
 }
 
 // Проверка на истории: сигнал после свечи i, исход — по закрытию следующей.

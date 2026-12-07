@@ -1,5 +1,4 @@
 // Подробный разбор монеты: таймфреймы, биткоин, уровни, стакан.
-const BTC_LIMIT = { '5m': 0.5, '15m': 0.9 }; // % за 3 свечи, считаем резким движением
 
 // +1 тренд вверх, -1 вниз — по последней свече, закрытой не позже момента end
 function trendAt(h, end) {
@@ -14,25 +13,15 @@ function btcMove(btc, end) {
   return i < 3 ? 0 : (btc[i].c / btc[i - 3].c - 1) * 100;
 }
 
-// почему сигнал отклонён (пустой список — прошёл фильтры)
-function blockers(dir, end, h1, h4, btc, interval) {
-  const out = [], move = btcMove(btc, end);
-  if (trendAt(h1, end) !== dir) out.push('часовой тренд против');
-  if (trendAt(h4, end) !== dir) out.push('4-часовой тренд против');
-  if (move * dir <= -BTC_LIMIT[interval]) out.push('биткоин резко идёт в другую сторону');
-  return out;
-}
-
-function history(p, h1, h4, btc, interval) {
-  const raw = { 1: [0, 0], '-1': [0, 0] }, cut = { 1: [0, 0], '-1': [0, 0] }, last = [];
+function history(p) {
+  const raw = { 1: [0, 0], '-1': [0, 0] }, last = [];
   for (let i = 50; i < p.k.length - 1; i++) {
     const { dir } = signalAt(p, i);
     if (!dir) continue;
     const win = (p.c[i + 1] - p.c[i]) * dir > 0;
-    raw[dir][0] += win; raw[dir][1]++;
-    if (!blockers(dir, p.k[i].end, h1, h4, btc, interval).length) { cut[dir][0] += win; cut[dir][1]++; last.push(win); }
+    raw[dir][0] += win; raw[dir][1]++; last.push(win);
   }
-  return { raw, cut, last: last.slice(-10) };
+  return { raw, last: last.slice(-10) };
 }
 
 // ближайшие уровни: локальные минимумы и максимумы за последние 200 свечей
@@ -92,15 +81,12 @@ async function sheet(coin) {
   if (open !== coin || tf !== interval) return;
 
   const p = prepare(k), n = k.length - 1, mins = parseInt(interval), now = Date.now();
-  const s = signalAt(p, n), st = history(p, h1, h4, btc, interval), lv = levels(k, d.price);
-  const side = s.dir || Math.sign(s.score), word = side > 0 ? 'ВВЕРХ ▲' : 'ВНИЗ ▼';
-  const block = side ? blockers(side, k[n].end, h1, h4, btc, interval) : [];
-  const [w, t] = side ? st.cut[side] : [0, 0], rate = t ? 100 * w / t : 0;
-  const ok = s.dir && !block.length && t >= 30 && rate > BREAKEVEN;
+  const s = signalAt(p, n), st = history(p), lv = levels(k, d.price);
+  const side = s.dir, word = side > 0 ? 'ВВЕРХ ▲' : 'ВНИЗ ▼';
+  const [w, t] = side ? st.raw[side] : [0, 0], rate = t ? 100 * w / t : 0;
+  const ok = side && t >= 30 && rate > BREAKEVEN;
   const reason = ok ? `Сигнал на ${mins} минут. На истории такие срабатывали в ${rate.toFixed(0)}% из ${t}.`
-    : !side ? 'Индикаторы спорят друг с другом.'
-    : !s.dir ? `Есть слабый уклон ${word}, но этого мало.`
-    : block.length ? `Сигнал ${word} отклонён: ${block.join(', ')}.`
+    : !side ? 'Сейчас нет перегиба цены. Ждём.'
     : t < 30 ? `Сигнал ${word}, но похожих случаев на истории всего ${t} — мало для вывода.`
     : `Сигнал ${word}, но на истории сработал в ${rate.toFixed(0)}% из ${t} (нужно ${BREAKEVEN.toFixed(1)}%).`;
 
@@ -115,8 +101,8 @@ async function sheet(coin) {
   <h3>Рынок сейчас</h3><div class="grid">${cell(`за ${mins} мин`, change(mins))}${cell('за 1 час', change(60))}${cell('за 24 часа', change(1440))}
   ${cell('RSI', `<b>${p.rsi[n].toFixed(0)}</b>`)}${cell('объём к среднему', `<b>${avg ? (k[n].v / avg).toFixed(1) : '—'}×</b>`)}${cell('биткоин, 3 свечи', `<b class="${move >= 0 ? 'g' : 'r'}">${move.toFixed(2)}%</b>`)}
   ${cell('поддержка', `<b>${lv.support ? fmt(lv.support) : '—'}</b>`)}${cell('сопротивление', `<b>${lv.resist ? fmt(lv.resist) : '—'}</b>`)}${cell('в стакане покупок', `<b>${buyers == null ? '—' : buyers.toFixed(0) + '%'}</b>`)}</div>
-  <h3>Проверка на истории</h3><table><tr><th></th><th>без фильтров</th><th>с фильтрами</th></tr>
-  <tr><td>вверх</td><td>${pct(st.raw[1])}</td><td>${pct(st.cut[1])}</td></tr><tr><td>вниз</td><td>${pct(st.raw[-1])}</td><td>${pct(st.cut[-1])}</td></tr></table>
+  <h3>Проверка на истории</h3><table><tr><th></th><th>угадано</th></tr>
+  <tr><td>вверх</td><td>${pct(st.raw[1])}</td></tr><tr><td>вниз</td><td>${pct(st.raw[-1])}</td></tr></table>
   <p>Последние сигналы: ${st.last.map(x => `<i class="dot ${x ? 'g' : 'r'}"></i>`).join('') || 'нет'}</p>
   <p>${s.why.join('<br>')}</p>
   <p><small>Стакан меняется каждую секунду и на истории не проверен. Всё это расчёт по прошлому, а не гарантия.</small></p>`;
