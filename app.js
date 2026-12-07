@@ -26,8 +26,8 @@ function renderPlaces() {
 
 const fmt = x => x >= 1 ? x.toLocaleString('en-US', { maximumFractionDigits: 2 }) : x.toPrecision(4);
 
-async function candles(coin, interval) {
-  const r = await fetch(`${API}klines?symbol=${coin}USDT&interval=${interval}&limit=1000`);
+async function candles(coin, interval, endTime = '') {
+  const r = await fetch(`${API}klines?symbol=${coin}USDT&interval=${interval}&limit=1000${endTime ? '&endTime=' + endTime : ''}`);
   if (!r.ok) throw new Error(r.status);
   return (await r.json()).map(a => ({ t: a[0], o: +a[1], h: +a[2], l: +a[3], c: +a[4], v: +a[5], end: a[6] }));
 }
@@ -68,56 +68,6 @@ function render() {
     .sort((a, b) => Math.abs(data[b].s.score) - Math.abs(data[a].s.score))
     .map(c => { const d = data[c]; return `<div class="row" data-c="${c}"><div class="ico">${c[0]}</div><div class="n"><b>${c}</b><small>на истории ${d.bt.rate.toFixed(0)}%</small></div><div class="price">$${fmt(d.price)}</div>${tag(d.s.dir)}</div>`; })
     .join('') || '<p class="warn">Пока пусто</p>';
-}
-
-function stats(p) {
-  const r = { 1: [0, 0], '-1': [0, 0] }, last = [];
-  for (let i = 50; i < p.k.length - 1; i++) {
-    const { dir } = signalAt(p, i);
-    if (!dir) continue;
-    const win = (p.c[i + 1] - p.c[i]) * dir > 0;
-    r[dir][0] += win; r[dir][1]++; last.push(win);
-  }
-  return { r, last: last.slice(-10) };
-}
-
-function sheet(coin) {
-  const d = data[coin]; if (!d) return;
-  open = coin; $('sheet').hidden = false;
-  document.querySelector('.bet .up').textContent = `▲ Демо вверх $${cfg.stake}`;
-  document.querySelector('.bet .down').textContent = `▼ Демо вниз $${cfg.stake}`; $('sName').textContent = `${coin} · $${fmt(d.price)}`;
-  const { p, s } = d, n = p.k.length - 1, mins = parseInt(tf), st = stats(p);
-  const side = s.dir || Math.sign(s.score);
-  const [w, t] = side ? st.r[side] : [0, 0], rate = t ? 100 * w / t : 0;
-  const ok = s.dir && t >= 30 && rate > BREAKEVEN;
-  const word = side > 0 ? 'ВВЕРХ ▲' : 'ВНИЗ ▼';
-  const title = ok ? word : 'НЕ СТАВИТЬ';
-  const reason = ok ? `Сигнал на ${mins} минут. На истории такие срабатывали в ${rate.toFixed(0)}% случаев.`
-    : !side ? 'Индикаторы спорят друг с другом.'
-    : !s.dir ? `Есть слабый уклон ${word}, но этого мало.`
-    : `Индикаторы показывают ${word}, но на истории это сработало только в ${rate.toFixed(0)}% из ${t} случаев (нужно ${BREAKEVEN.toFixed(1)}%${t < 30 ? ' и хотя бы 30 примеров' : ''}).`;
-  const change = m => { const x = (d.price / p.c[Math.max(0, n - m / mins)] - 1) * 100; return `<b class="${x >= 0 ? 'g' : 'r'}">${x >= 0 ? '+' : ''}${x.toFixed(2)}%</b>`; };
-  const avg = p.k.slice(-21, -1).reduce((a, x) => a + x.v, 0) / 20;
-  const cell = (name, val) => `<div><small>${name}</small>${val}</div>`;
-  const pct = ([a, b]) => `<b>${b ? (100 * a / b).toFixed(0) + '%' : '—'}</b><small>из ${b}</small>`;
-  $('sInfo').innerHTML = `<div class="rec ${ok ? (side > 0 ? 'u' : 'd') : ''}"><b>${title}</b><span>${reason}</span></div>
-  <div class="grid">${cell(`за ${mins} мин`, change(mins))}${cell('за 1 час', change(60))}${cell('за 24 часа', change(1440))}
-  ${cell('RSI', `<b>${p.rsi[n].toFixed(0)}</b>`)}${cell('объём к среднему', `<b>${avg ? (p.k[n].v / avg).toFixed(1) : '—'}×</b>`)}${cell('тренд', `<b>${p.fast[n] > p.slow[n] ? 'вверх' : 'вниз'}</b>`)}
-  ${cell('сигналы вверх', pct(st.r[1]))}${cell('сигналы вниз', pct(st.r[-1]))}${cell('всего', `<b>${d.bt.rate.toFixed(0)}%</b><small>из ${d.bt.total}</small>`)}</div>
-  <p>Последние сигналы: ${st.last.map(x => `<i class="dot ${x ? 'g' : 'r'}"></i>`).join('') || 'нет'}</p>
-  <p>${s.why.join('<br>')}</p>
-  <p><small>Это расчёт по прошлым свечам, а не гарантия.</small></p>`;
-  draw(p.k.slice(-50));
-}
-
-function draw(k) {
-  const cv = $('chart'), w = cv.width = cv.clientWidth * 2, h = cv.height = 440, g = cv.getContext('2d');
-  const min = Math.min(...k.map(x => x.l)), max = Math.max(...k.map(x => x.h)), y = v => h - 8 - (v - min) / (max - min || 1) * (h - 16), s = w / k.length;
-  k.forEach((x, i) => {
-    g.fillStyle = x.c >= x.o ? '#3ddc84' : '#ff5a5f';
-    g.fillRect(i * s + s / 2 - 1, y(x.h), 2, y(x.l) - y(x.h));
-    g.fillRect(i * s + s * .15, y(Math.max(x.o, x.c)), s * .7, Math.max(2, Math.abs(y(x.o) - y(x.c))));
-  });
 }
 
 // Демо-ставка $10: вход по текущей цене, выход через 5 или 15 минут.

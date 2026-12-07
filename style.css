@@ -53,3 +53,6 @@ select{flex:1;min-width:0}option{background:#1c1b1a}
 .edit{cursor:default;gap:8px}.edit .pn{flex:1;min-width:0}.edit .pp{width:72px}
 #add{width:100%;justify-content:center;color:var(--text)}
 .dock button{font-size:12px}
+h3{font-size:12px;color:var(--mute);font-weight:600;margin:12px 0 6px}
+.grid.four{grid-template-columns:repeat(4,1fr)}
+table{width:100%;border-collapse:collapse;text-align:center}td,th{padding:6px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-size:11px;font-weight:600}
